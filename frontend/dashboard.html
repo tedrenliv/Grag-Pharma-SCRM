@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>G-RAG · Pharmaceutical SCRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;900&family=Rajdhani:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:            #030810;
+      --surface:       #070f1c;
+      --surface-2:     #0b1625;
+      --surface-3:     #101e30;
+      --border:        #162a42;
+      --border-active: #1e4a78;
+      --accent:        #00d8c6;
+      --accent-glow:   rgba(0,216,198,0.18);
+      --accent-dim:    #007a72;
+      --danger:        #ff4255;
+      --warning:       #ffc040;
+      --success:       #3ec878;
+      --text-primary:  #bbd4ee;
+      --text-secondary:#587ea8;
+      --text-muted:    #2e4a68;
+      --text-mono:     #88c4a0;
+      --tier-0:        #00d8c6;
+      --tier-1:        #1890d8;
+      --tier-2:        #5068c8;
+      --tier-3:        #9048b0;
+      --tier-4:        #c83070;
+      --risk-vl:       #3ec878;
+      --risk-l:        #80c040;
+      --risk-m:        #ffc040;
+      --risk-h:        #ff8030;
+      --risk-vh:       #ff4255;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text-primary);
+      font-family: 'Rajdhani', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Scanline overlay */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.025) 2px, rgba(0,0,0,0.025) 4px);
+      pointer-events: none; z-index: 9000;
+    }
+
+    /* ── HEADER ─────────────────────────────────────── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 20px;
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      position: relative;
+    }
+    header::after {
+      content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent 5%, var(--accent) 40%, transparent 95%);
+      opacity: 0.35;
+    }
+
+    .logo { display: flex; flex-direction: column; gap: 1px; }
+    .logo-title {
+      font-family: 'Cinzel', serif; font-size: 17px; font-weight: 900;
+      letter-spacing: 4px; color: var(--accent);
+      text-shadow: 0 0 22px rgba(0,216,198,0.55);
+    }
+    .logo-dev {
+      font-family: 'Cinzel', serif; font-size: 10px; font-weight: 400;
+      letter-spacing: 2px; color: var(--text-secondary);
+    }
+    .logo-sub {
+      font-size: 9px; font-weight: 500; letter-spacing: 4px;
+      color: var(--text-muted); text-transform: uppercase;
+    }
+
+    .variant-group { display: flex; align-items: center; gap: 4px; }
+    .variant-lbl { font-size: 9px; letter-spacing: 3px; color: var(--text-muted); text-transform: uppercase; margin-right: 8px; }
+    .variant-btn {
+      padding: 5px 16px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: 'Share Tech Mono', monospace; font-size: 12px;
+      cursor: pointer; transition: all 0.18s; letter-spacing: 1px;
+    }
+    .variant-btn:hover { border-color: var(--accent-dim); color: var(--text-primary); }
+    .variant-btn.active {
+      background: rgba(0,216,198,0.10); border-color: var(--accent); color: var(--accent);
+      box-shadow: 0 0 14px rgba(0,216,198,0.22), inset 0 0 10px rgba(0,216,198,0.06);
+    }
+
+    .header-right { display: flex; align-items: center; gap: 18px; }
+    .status-pill { display: flex; align-items: center; gap: 6px; font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--text-secondary); }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 7px var(--success); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.35} }
+    .api-badge {
+      padding: 4px 10px; border: 1px solid var(--border); background: var(--surface-2);
+      font-family: 'Share Tech Mono', monospace; font-size: 9px;
+      color: var(--text-muted); letter-spacing: 1px; cursor: pointer; transition: all 0.2s;
+    }
+    .api-badge:hover { border-color: var(--accent-dim); color: var(--accent); }
+    .api-badge.connected { border-color: var(--success); color: var(--success); }
+
+    /* ── MAIN GRID ──────────────────────────────────── */
+    .main {
+      display: grid;
+      grid-template-columns: 228px 1fr 256px;
+      grid-template-rows: 1fr 196px;
+      gap: 1px; flex: 1; overflow: hidden;
+      background: var(--border);
+    }
+
+    .panel { background: var(--surface); overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+    .panel-hdr {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 6px 12px; border-bottom: 1px solid var(--border);
+      background: var(--surface-2); flex-shrink: 0;
+    }
+    .panel-hdr-title { font-size: 9px; font-weight: 700; letter-spacing: 3.5px; text-transform: uppercase; color: var(--text-muted); }
+    .panel-hdr-badge { font-family: 'Share Tech Mono', monospace; font-size: 9px; padding: 1px 6px; border: 1px solid var(--border-active); color: var(--accent-dim); letter-spacing: 1px; }
+
+    /* ── INPUT PANEL (left) ─────────────────────────── */
+    .panel-input { grid-row: 1; }
+    .input-body { flex: 1; padding: 14px; display: flex; flex-direction: column; gap: 13px; overflow-y: auto; }
+
+    .form-grp { display: flex; flex-direction: column; gap: 5px; }
+    .form-lbl { font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--text-muted); }
+    .sel-wrap { position: relative; }
+    .sel-wrap::after { content:'▾'; position:absolute; right:9px; top:50%; transform:translateY(-50%); color:var(--text-secondary); font-size:11px; pointer-events:none; }
+    select, input {
+      width: 100%; background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text-primary); font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 500;
+      padding: 7px 10px; appearance: none; -webkit-appearance: none; cursor: pointer;
+      outline: none; transition: border-color 0.2s;
+    }
+    select:focus, input:focus { border-color: var(--accent-dim); }
+
+    .factor-card {
+      padding: 9px 10px; background: var(--surface-3);
+      border: 1px solid var(--border); border-left: 2px solid var(--accent-dim);
+    }
+    .factor-card-name { font-size: 12px; font-weight: 600; color: var(--text-primary); margin-bottom: 3px; }
+    .factor-card-desc { font-size: 11px; color: var(--text-secondary); line-height: 1.4; }
+    .factor-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+    .tag { font-family: 'Share Tech Mono', monospace; font-size: 9px; padding: 2px 6px; border: 1px solid var(--border); color: var(--text-muted); }
+    .tag.mt { border-color: var(--accent-dim); color: var(--accent); }
+
+    .divider { height: 1px; background: var(--border); flex-shrink: 0; }
+
+    .run-btn {
+      display: flex; align-items: center; justify-content: center; gap: 9px;
+      padding: 11px; width: 100%;
+      background: rgba(0,216,198,0.07); border: 1px solid var(--accent-dim);
+      color: var(--accent); font-family: 'Rajdhani', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden;
+    }
+    .run-btn::before {
+      content: ''; position: absolute; inset: 0;
+      background: linear-gradient(90deg, transparent, rgba(0,216,198,0.12), transparent);
+      transform: translateX(-100%); transition: transform 0.45s;
+    }
+    .run-btn:hover::before { transform: translateX(100%); }
+    .run-btn:hover { background: rgba(0,216,198,0.13); border-color: var(--accent); box-shadow: 0 0 20px rgba(0,216,198,0.18); }
+    .run-btn.running { animation: run-glow 0.9s ease-in-out infinite; pointer-events: none; }
+    @keyframes run-glow { 0%,100%{box-shadow:0 0 8px rgba(0,216,198,0.15)} 50%{box-shadow:0 0 28px rgba(0,216,198,0.45)} }
+
+    .variant-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .vc-item {
+      background: var(--surface-3); border: 1px solid var(--border);
+      padding: 6px 8px; display: flex; flex-direction: column; gap: 3px;
+    }
+    .vc-label { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--text-muted); }
+    .vc-value { font-family: 'Share Tech Mono', monospace; font-size: 13px; color: var(--text-primary); }
+    .vc-bar { height: 3px; background: var(--surface-2); border: 1px solid var(--border); margin-top: 2px; }
+    .vc-bar-fill { height: 100%; transition: width 0.8s cubic-bezier(0.4,0,0.2,1); }
+
+    /* ── GRAPH PANEL (center) ───────────────────────── */
+    .panel-graph { grid-column: 2; grid-row: 1; }
+    .graph-wrap { flex: 1; position: relative; overflow: hidden; }
+    #graph-svg { width: 100%; height: 100%; }
+
+    .node-tooltip {
+      position: absolute; background: var(--surface-3); border: 1px solid var(--border-active);
+      padding: 8px 12px; font-family: 'Share Tech Mono', monospace; font-size: 10px;
+      color: var(--text-primary); pointer-events: none; z-index: 500;
+      display: none; max-width: 210px; line-height: 1.6;
+    }
+    .node-tooltip .tt-id { color: var(--accent); font-size: 9px; margin-bottom: 2px; }
+    .node-tooltip .tt-tier { color: var(--text-secondary); }
+
+    .graph-legend {
+      position: absolute; bottom: 10px; left: 12px;
+      display: flex; gap: 14px; align-items: center;
+    }
+    .legend-item { display: flex; align-items: center; gap: 5px; font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--text-muted); }
+    .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    /* ── RISK PROFILE PANEL (right) ─────────────────── */
+    .panel-risk { grid-row: 1; }
+    .risk-body { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; }
+
+    .risk-headline {
+      text-align: center; padding: 16px 10px;
+      background: var(--surface-2); border: 1px solid var(--border); position: relative;
+    }
+    .risk-headline::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, currentColor, transparent);
+      opacity: 0.3;
+    }
+    .risk-label-ltr {
+      font-family: 'Cinzel', serif; font-size: 36px; font-weight: 900; letter-spacing: 6px;
+      transition: color 0.4s, text-shadow 0.4s;
+    }
+    .risk-label-ltr.VL { color: var(--risk-vl); text-shadow: 0 0 24px rgba(62,200,120,0.55); }
+    .risk-label-ltr.L  { color: var(--risk-l);  text-shadow: 0 0 24px rgba(128,192,64,0.55); }
+    .risk-label-ltr.M  { color: var(--risk-m);  text-shadow: 0 0 24px rgba(255,192,64,0.55); }
+    .risk-label-ltr.H  { color: var(--risk-h);  text-shadow: 0 0 24px rgba(255,128,48,0.55); }
+    .risk-label-ltr.VH { color: var(--risk-vh); text-shadow: 0 0 24px rgba(255,66,85,0.60); }
+    .risk-label-name { font-size: 11px; color: var(--text-secondary); letter-spacing: 3px; margin-top: 3px; }
+    .risk-crisp { font-family: 'Share Tech Mono', monospace; font-size: 22px; color: var(--text-primary); margin-top: 6px; }
+    .risk-priority {
+      display: inline-block; margin-top: 8px; padding: 3px 12px;
+      font-family: 'Rajdhani', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 2px;
+    }
+    .risk-priority.P1 { background: rgba(255,66,85,0.12); border: 1px solid var(--danger); color: var(--danger); }
+    .risk-priority.P2 { background: rgba(255,192,64,0.12); border: 1px solid var(--warning); color: var(--warning); }
+    .risk-priority.P3 { background: rgba(62,200,120,0.08); border: 1px solid var(--success); color: var(--success); }
+
+    .sec-title { font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--text-muted); padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+
+    /* BPA intervals */
+    .bpa-list { display: flex; flex-direction: column; gap: 5px; }
+    .bpa-row { display: grid; grid-template-columns: 22px 1fr 46px; gap: 6px; align-items: center; }
+    .bpa-lbl { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--text-secondary); }
+    .bpa-track {
+      height: 14px; background: var(--surface-3); border: 1px solid var(--border);
+      position: relative; overflow: hidden;
+    }
+    .bpa-pl  { position: absolute; top: 0; left: 0; height: 100%; opacity: 0.28; transition: width 0.9s cubic-bezier(0.4,0,0.2,1) 0.05s; }
+    .bpa-bel { position: absolute; top: 0; left: 0; height: 100%; transition: width 0.9s cubic-bezier(0.4,0,0.2,1); }
+    .bpa-val { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--text-secondary); text-align: right; }
+    .c-vl { background: var(--risk-vl); }
+    .c-l  { background: var(--risk-l);  }
+    .c-m  { background: var(--risk-m);  }
+    .c-h  { background: var(--risk-h);  }
+    .c-vh { background: var(--risk-vh); }
+
+    /* DS metrics */
+    .ds-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .ds-card { background: var(--surface-2); border: 1px solid var(--border); padding: 8px; }
+    .ds-card-lbl { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px; }
+    .ds-card-val { font-family: 'Share Tech Mono', monospace; font-size: 17px; color: var(--text-primary); }
+
+    /* Cascade depth */
+    .depth-row { display: flex; align-items: center; gap: 10px; }
+    .depth-label { font-size: 9px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--text-muted); }
+    .depth-blocks { display: flex; gap: 3px; }
+    .depth-blk { width: 16px; height: 16px; border: 1px solid var(--border); background: var(--surface-3); transition: all 0.3s ease; }
+    .depth-blk.on { background: rgba(255,66,85,0.30); border-color: var(--danger); box-shadow: 0 0 6px rgba(255,66,85,0.25); }
+
+    /* ── SKILL TRACE PANEL (bottom-left) ────────────── */
+    .panel-trace { grid-column: 1 / 3; grid-row: 2; }
+    .trace-body {
+      flex: 1; padding: 8px 12px; display: flex; flex-direction: column;
+      gap: 4px; overflow-y: auto; font-family: 'Share Tech Mono', monospace;
+    }
+
+    .trace-row {
+      display: grid; grid-template-columns: 38px 24px 88px 1fr 72px 60px;
+      gap: 8px; align-items: center; padding: 5px 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      opacity: 0; transform: translateX(-12px);
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    .trace-row.in { opacity: 1; transform: translateX(0); }
+
+    .sk-badge { font-size: 10px; font-weight: 700; text-align: center; padding: 2px 4px; border: 1px solid; }
+    .sk-LA { color:#60aaff; border-color:#60aaff; background:rgba(96,170,255,0.07); }
+    .sk-IA { color:#70d880; border-color:#70d880; background:rgba(112,216,128,0.07); }
+    .sk-VA { color:#ffa060; border-color:#ffa060; background:rgba(255,160,96,0.07); }
+    .sk-ME { color:#c882ff; border-color:#c882ff; background:rgba(200,130,255,0.07); }
+    .sk-CI { color:#ff4255; border-color:#ff4255; background:rgba(255,66,85,0.07); }
+    .sk-RP { color:#ffd040; border-color:#ffd040; background:rgba(255,208,64,0.07); }
+
+    .trace-lbl { font-size: 10px; padding: 2px 5px; }
+    .trace-meta { font-size: 10px; color: var(--text-secondary); }
+    .trace-detail { font-size: 10px; color: var(--text-muted); }
+    .trace-mini-bar { height: 5px; background: var(--surface-3); border: 1px solid var(--border); overflow: hidden; }
+    .trace-mini-fill { height: 100%; transition: width 1.1s ease 0.2s; }
+    .trace-score { font-size: 11px; color: var(--text-primary); text-align: right; }
+
+    /* ── KPI PANEL (bottom-right) ───────────────────── */
+    .panel-kpi { grid-column: 3; grid-row: 2; }
+    .kpi-body { flex: 1; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+
+    .kpi-row {
+      display: grid; grid-template-columns: 20px 1fr 62px 72px;
+      gap: 6px; align-items: center; padding: 5px 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .kpi-h { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--accent); }
+    .kpi-desc { font-size: 11px; color: var(--text-secondary); }
+    .kpi-val { font-family: 'Share Tech Mono', monospace; font-size: 10px; color: var(--text-primary); text-align: right; }
+    .kpi-dec {
+      font-size: 9px; font-weight: 700; text-align: center; padding: 2px 4px; letter-spacing: 1px;
+    }
+    .kpi-dec.s { color: var(--success); border: 1px solid var(--success); background: rgba(62,200,120,0.07); }
+    .kpi-dec.p { color: var(--text-muted); border: 1px solid var(--border); }
+    .kpi-dec.r { color: var(--danger); border: 1px solid var(--danger); background: rgba(255,66,85,0.07); }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--surface); }
+    ::-webkit-scrollbar-thumb { background: var(--border-active); border-radius: 2px; }
+
+    /* Loader dots */
+    .loader-dots { display: inline-flex; gap: 4px; align-items: center; }
+    .loader-dots span { display: inline-block; width: 4px; height: 4px; background: var(--accent); border-radius: 50%; animation: ldot 1s ease-in-out infinite; }
+    .loader-dots span:nth-child(2) { animation-delay: 0.15s; }
+    .loader-dots span:nth-child(3) { animation-delay: 0.30s; }
+    @keyframes ldot { 0%,80%,100%{transform:scale(0.35);opacity:0.3} 40%{transform:scale(1);opacity:1} }
+
+    /* Graph SVG text */
+    .g-tier-label { font: 700 9px 'Rajdhani', sans-serif; letter-spacing: 2px; fill: var(--text-muted); text-anchor: middle; text-transform: uppercase; }
+    .g-node-label { font: 500 8.5px 'Share Tech Mono', monospace; fill: var(--text-secondary); text-anchor: middle; }
+
+    /* Fade-in animation on load */
+    @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+    .panel { animation: fadeIn 0.5s ease forwards; }
+    .panel:nth-child(1) { animation-delay: 0.05s; }
+    .panel:nth-child(2) { animation-delay: 0.10s; }
+    .panel:nth-child(3) { animation-delay: 0.15s; }
+    .panel:nth-child(4) { animation-delay: 0.20s; }
+    .panel:nth-child(5) { animation-delay: 0.25s; }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-title">G-RAG · PHARMA SCRM</div>
+    <div class="logo-dev">Developed by Prof. Jun Ren</div>
+    <div class="logo-sub">Graph-Conditioned Retrieval-Augmented Generation · LJMU 2025</div>
+  </div>
+
+  <div class="variant-group">
+    <span class="variant-lbl">Variant</span>
+    <button class="variant-btn" data-v="V0" onclick="selectVariant('V0')">V0</button>
+    <button class="variant-btn" data-v="V1" onclick="selectVariant('V1')">V1</button>
+    <button class="variant-btn" data-v="V2" onclick="selectVariant('V2')">V2</button>
+    <button class="variant-btn active" data-v="V3" onclick="selectVariant('V3')">V3</button>
+  </div>
+
+  <div class="header-right">
+    <div class="status-pill">
+      <div class="status-dot"></div>
+      <span id="status-text">DEMO MODE</span>
+    </div>
+    <div class="api-badge" id="api-toggle" onclick="toggleApiMode()">⚡ CONNECT API</div>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- INPUT PANEL -->
+  <div class="panel panel-input">
+    <div class="panel-hdr">
+      <span class="panel-hdr-title">Risk Input</span>
+      <span class="panel-hdr-badge">LAYER 1</span>
+    </div>
+    <div class="input-body">
+      <div class="form-grp">
+        <span class="form-lbl">Risk Factor</span>
+        <div class="sel-wrap">
+          <select id="sel-factor" onchange="onFactorChange()">
+            <optgroup label="Multi-Tier Factors">
+              <option value="MT-01">MT-01 · API Sourcing Concentration</option>
+              <option value="MT-02">MT-02 · Single-Source Excipient</option>
+              <option value="MT-03" selected>MT-03 · Cold-Chain Chokepoint</option>
+              <option value="MT-04">MT-04 · Generic Mfr Concentration</option>
+              <option value="MT-05">MT-05 · Regulatory Bottleneck</option>
+              <option value="MT-06">MT-06 · KSM Country Risk</option>
+              <option value="MT-07">MT-07 · Repackaging Criticality</option>
+              <option value="MT-08">MT-08 · Cross-Border Logistics</option>
+            </optgroup>
+            <optgroup label="Standard Factors">
+              <option value="RF-01">RF-01 · Lead Time Variability</option>
+              <option value="RF-02">RF-02 · Supplier Concentration</option>
+              <option value="RF-03">RF-03 · Demand Surge</option>
+              <option value="RF-04">RF-04 · Quality Failure Risk</option>
+              <option value="RF-05">RF-05 · Geopolitical Disruption</option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
+      <div class="factor-card" id="factor-card">
+        <div class="factor-card-name" id="fc-name">Cold-Chain Chokepoint Risk</div>
+        <div class="factor-card-desc" id="fc-desc">Single cold-chain distribution node for temperature-sensitive contrast media. GE Healthcare Shanghai is the sole qualified cold-chain manufacturer for iohexol supply to NHS.</div>
+        <div class="factor-tags">
+          <span class="tag mt">MULTI-TIER</span>
+          <span class="tag">T2–T4 EVIDENCE</span>
+          <span class="tag">ANCHOR: T2</span>
+        </div>
+      </div>
+
+      <div class="form-grp">
+        <span class="form-lbl">Anchor Node</span>
+        <div class="sel-wrap">
+          <select id="sel-anchor" onchange="onAnchorChange()">
+            <option value="T2_GE_Healthcare_Shanghai" selected>T2 · GE Healthcare Shanghai</option>
+            <option value="T2_Guerbet_France">T2 · Guerbet France</option>
+            <option value="T2_Bracco_Italy">T2 · Bracco Italy</option>
+            <option value="T1_NHS_Supply_Chain">T1 · NHS Supply Chain</option>
+            <option value="T0_NHS_Trust_A">T0 · NHS Trust A</option>
+            <option value="T3_Iohexol_API_GE">T3 · Iohexol API (GE)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-grp">
+        <span class="form-lbl">Sub-Context</span>
+        <div class="sel-wrap">
+          <select id="sel-ctx">
+            <option value="Both" selected>Both (UK + Thailand)</option>
+            <option value="UK">UK (NHS)</option>
+            <option value="Thailand">Thailand (MOPH)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <button class="run-btn" id="run-btn" onclick="runPipeline()">
+        <span id="run-icon">▶</span>
+        <span id="run-label">RUN PIPELINE</span>
+      </button>
+
+      <div class="divider"></div>
+
+      <span class="form-lbl">Variant Comparison</span>
+      <div class="variant-compare" id="vc-grid">
+        <div class="vc-item">
+          <div class="vc-label">V0 flat+IA</div>
+          <div class="vc-value" id="vc-v0">—</div>
+          <div class="vc-bar"><div class="vc-bar-fill" id="vcb-v0" style="width:0%;background:var(--risk-m)"></div></div>
+        </div>
+        <div class="vc-item">
+          <div class="vc-label">V1 G-RAG+IA</div>
+          <div class="vc-value" id="vc-v1">—</div>
+          <div class="vc-bar"><div class="vc-bar-fill" id="vcb-v1" style="width:0%;background:var(--risk-h)"></div></div>
+        </div>
+        <div class="vc-item">
+          <div class="vc-label">V2 flat+CI</div>
+          <div class="vc-value" id="vc-v2">—</div>
+          <div class="vc-bar"><div class="vc-bar-fill" id="vcb-v2" style="width:0%;background:var(--risk-h)"></div></div>
+        </div>
+        <div class="vc-item">
+          <div class="vc-label">V3 G-RAG+CI</div>
+          <div class="vc-value" id="vc-v3">—</div>
+          <div class="vc-bar"><div class="vc-bar-fill" id="vcb-v3" style="width:0%;background:var(--risk-h)"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GRAPH PANEL -->
+  <div class="panel panel-graph">
+    <div class="panel-hdr">
+      <span class="panel-hdr-title">Supplier Network · 5-Tier Graph</span>
+      <span class="panel-hdr-badge" id="graph-stats">62 NODES · 91 EDGES · DAG</span>
+    </div>
+    <div class="graph-wrap">
+      <svg id="graph-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+            <polygon points="0 0, 7 3.5, 0 7" fill="rgba(30,74,120,0.6)" />
+          </marker>
+          <marker id="arrow-active" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+            <polygon points="0 0, 7 3.5, 0 7" fill="rgba(0,216,198,0.7)" />
+          </marker>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="coloredBlur"/>
+            <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glow-strong">
+            <feGaussianBlur stdDeviation="5" result="coloredBlur"/>
+            <feMerge><feMergeNode in="coloredBlur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <!-- rendered by JS -->
+      </svg>
+      <div class="graph-legend">
+        <div class="legend-item"><div class="legend-dot" style="background:var(--tier-4)"></div>T4 KSM</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--tier-3)"></div>T3 API</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--tier-2)"></div>T2 Mfr</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--tier-1)"></div>T1 Whsl</div>
+        <div class="legend-item"><div class="legend-dot" style="background:var(--tier-0)"></div>T0 Hosp</div>
+        <div class="legend-item" style="margin-left:6px">
+          <div style="width:22px;height:1px;background:rgba(0,216,198,0.6);border-top:1px dashed rgba(0,216,198,0.5)"></div>
+          Active path
+        </div>
+      </div>
+      <div class="node-tooltip" id="node-tooltip">
+        <div class="tt-id" id="tt-id"></div>
+        <div class="tt-tier" id="tt-tier"></div>
+        <div id="tt-attrs"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RISK PROFILE PANEL -->
+  <div class="panel panel-risk">
+    <div class="panel-hdr">
+      <span class="panel-hdr-title">Risk Profile</span>
+      <span class="panel-hdr-badge">LAYERS 5–6</span>
+    </div>
+    <div class="risk-body">
+      <div class="risk-headline" id="risk-headline">
+        <div class="risk-label-ltr M" id="rl-label">—</div>
+        <div class="risk-label-name" id="rl-name">AWAITING ANALYSIS</div>
+        <div class="risk-crisp" id="rl-crisp">0.000</div>
+        <div class="risk-priority P2" id="rl-priority">—</div>
+      </div>
+
+      <div class="sec-title">Dempster-Shafer BPA · Bel / Pl Intervals</div>
+      <div class="bpa-list">
+        <div class="bpa-row">
+          <div class="bpa-lbl">VL</div>
+          <div class="bpa-track">
+            <div class="bpa-pl c-vl" id="bpa-pl-VL" style="width:0%"></div>
+            <div class="bpa-bel c-vl" id="bpa-bel-VL" style="width:0%"></div>
+          </div>
+          <div class="bpa-val" id="bpa-val-VL">—</div>
+        </div>
+        <div class="bpa-row">
+          <div class="bpa-lbl">L</div>
+          <div class="bpa-track">
+            <div class="bpa-pl c-l" id="bpa-pl-L" style="width:0%"></div>
+            <div class="bpa-bel c-l" id="bpa-bel-L" style="width:0%"></div>
+          </div>
+          <div class="bpa-val" id="bpa-val-L">—</div>
+        </div>
+        <div class="bpa-row">
+          <div class="bpa-lbl">M</div>
+          <div class="bpa-track">
+            <div class="bpa-pl c-m" id="bpa-pl-M" style="width:0%"></div>
+            <div class="bpa-bel c-m" id="bpa-bel-M" style="width:0%"></div>
+          </div>
+          <div class="bpa-val" id="bpa-val-M">—</div>
+        </div>
+        <div class="bpa-row">
+          <div class="bpa-lbl">H</div>
+          <div class="bpa-track">
+            <div class="bpa-pl c-h" id="bpa-pl-H" style="width:0%"></div>
+            <div class="bpa-bel c-h" id="bpa-bel-H" style="width:0%"></div>
+          </div>
+          <div class="bpa-val" id="bpa-val-H">—</div>
+        </div>
+        <div class="bpa-row">
+          <div class="bpa-lbl">VH</div>
+          <div class="bpa-track">
+            <div class="bpa-pl c-vh" id="bpa-pl-VH" style="width:0%"></div>
+            <div class="bpa-bel c-vh" id="bpa-bel-VH" style="width:0%"></div>
+          </div>
+          <div class="bpa-val" id="bpa-val-VH">—</div>
+        </div>
+      </div>
+
+      <div class="sec-title">DS Combination Metrics</div>
+      <div class="ds-grid">
+        <div class="ds-card">
+          <div class="ds-card-lbl">Conflict K</div>
+          <div class="ds-card-val" id="ds-k">—</div>
+        </div>
+        <div class="ds-card">
+          <div class="ds-card-lbl">BP Width</div>
+          <div class="ds-card-val" id="ds-bpw">—</div>
+        </div>
+      </div>
+
+      <div class="sec-title">Cascade Propagation Depth</div>
+      <div class="depth-row">
+        <span class="depth-label">K =</span>
+        <div class="depth-blocks">
+          <div class="depth-blk" id="dep-1"></div>
+          <div class="depth-blk" id="dep-2"></div>
+          <div class="depth-blk" id="dep-3"></div>
+          <div class="depth-blk" id="dep-4"></div>
+        </div>
+        <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-muted)" id="dep-edges">— edges fired</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SKILL TRACE PANEL -->
+  <div class="panel panel-trace">
+    <div class="panel-hdr">
+      <span class="panel-hdr-title">Skill Trace · Layer 3–4 Evidence Chain</span>
+      <span class="panel-hdr-badge">LA · IA · VA · ME · CI · RP</span>
+    </div>
+    <div class="trace-body" id="trace-body">
+      <div style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text-muted);text-align:center;margin-top:8px;">
+        Select a risk factor and click RUN PIPELINE to see the skill trace.
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI PANEL -->
+  <div class="panel panel-kpi">
+    <div class="panel-hdr">
+      <span class="panel-hdr-title">H1–H5 Hypotheses</span>
+      <span class="panel-hdr-badge">HOLM-BONF</span>
+    </div>
+    <div class="kpi-body" id="kpi-body">
+      <div class="kpi-row">
+        <div class="kpi-h">H1</div>
+        <div class="kpi-desc">G-RAG Recall@10 T≥2</div>
+        <div class="kpi-val" id="kpi-v1">—</div>
+        <div class="kpi-dec p" id="kpi-d1">PENDING</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-h">H2</div>
+        <div class="kpi-desc">CI Skill Δ-reduction</div>
+        <div class="kpi-val" id="kpi-v2">—</div>
+        <div class="kpi-dec p" id="kpi-d2">PENDING</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-h">H3</div>
+        <div class="kpi-desc">Super-additivity V3</div>
+        <div class="kpi-val" id="kpi-v3">—</div>
+        <div class="kpi-dec p" id="kpi-d3">PENDING</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-h">H4</div>
+        <div class="kpi-desc">Skill Trace non-inf</div>
+        <div class="kpi-val" id="kpi-v4">—</div>
+        <div class="kpi-dec p" id="kpi-d4">PENDING</div>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi-h">H5</div>
+        <div class="kpi-desc">TOST TH≈UK</div>
+        <div class="kpi-val" id="kpi-v5">—</div>
+        <div class="kpi-dec p" id="kpi-d5">PENDING</div>
+      </div>
+      <div style="font-family:'Share Tech Mono',monospace;font-size:9px;color:var(--text-muted);padding:4px 2px;">
+        α=0.05 · Holm-Bonferroni corrected · Run pipeline to populate.
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+'use strict';
+
+// ── GRAPH DATA ───────────────────────────────────────────────────────────────
+
+const NODES = [
+  // T0 - Hospitals / Trusts
+  { id:'T0_NHS_Trust_A',          label:'NHS Trust A',      tier:0, nx:0.88, ny:0.12, region:'UK' },
+  { id:'T0_NHS_Trust_B',          label:'NHS Trust B',      tier:0, nx:0.88, ny:0.28, region:'UK' },
+  { id:'T0_NHS_Trust_C',          label:'NHS Trust C',      tier:0, nx:0.88, ny:0.44, region:'UK' },
+  { id:'T0_NHS_Trust_D',          label:'NHS Trust D',      tier:0, nx:0.88, ny:0.60, region:'UK' },
+  { id:'T0_MOPH_Hospital_A',      label:'MOPH Hosp A',      tier:0, nx:0.88, ny:0.76, region:'TH' },
+  { id:'T0_MOPH_Hospital_B',      label:'MOPH Hosp B',      tier:0, nx:0.88, ny:0.90, region:'TH' },
+  // T1 - Wholesalers
+  { id:'T1_NHS_Supply_Chain',     label:'NHS Supply Chain', tier:1, nx:0.68, ny:0.22, region:'UK' },
+  { id:'T1_Bayer_UK_Dist',        label:'Bayer UK Dist',    tier:1, nx:0.68, ny:0.46, region:'UK' },
+  { id:'T1_GPO',                  label:'GPO Thailand',     tier:1, nx:0.68, ny:0.78, region:'TH' },
+  // T2 - Manufacturers
+  { id:'T2_GE_Healthcare_Shanghai', label:'GE Healthcare\nShanghai', tier:2, nx:0.46, ny:0.15, region:'CN' },
+  { id:'T2_Guerbet_France',         label:'Guerbet\nFrance',          tier:2, nx:0.46, ny:0.42, region:'EU' },
+  { id:'T2_Bracco_Italy',           label:'Bracco\nItaly',            tier:2, nx:0.46, ny:0.68, region:'EU' },
+  { id:'T2_Fresenius_Germany',      label:'Fresenius\nGermany',       tier:2, nx:0.46, ny:0.88, region:'EU' },
+  // T3 - API Suppliers
+  { id:'T3_Iohexol_API_GE',        label:'Iohexol API\n(GE)',         tier:3, nx:0.26, ny:0.15, region:'CN' },
+  { id:'T3_Iohexol_API_Guerbet',   label:'Iohexol API\n(Guerbet)',    tier:3, nx:0.26, ny:0.42, region:'CN' },
+  { id:'T3_Iodixanol_API_Bracco',  label:'Iodixanol API\n(Bracco)',   tier:3, nx:0.26, ny:0.62, region:'IN' },
+  { id:'T3_Contrast_API_T',        label:'Contrast API\nT',           tier:3, nx:0.26, ny:0.82, region:'IN' },
+  // T4 - KSM
+  { id:'T4_Benzene_Deriv_China_A', label:'Benzene Deriv\nChina A',   tier:4, nx:0.08, ny:0.15, region:'CN' },
+  { id:'T4_Iodine_Chile',          label:'Iodine\nChile',            tier:4, nx:0.08, ny:0.42, region:'CL' },
+  { id:'T4_Iodine_Japan',          label:'Iodine\nJapan',            tier:4, nx:0.08, ny:0.65, region:'JP' },
+  { id:'T4_Solvent_China_B',       label:'Solvent\nChina B',         tier:4, nx:0.08, ny:0.85, region:'CN' },
+];
+
+const EDGES = [
+  // T4 → T3
+  { s:'T4_Benzene_Deriv_China_A', t:'T3_Iohexol_API_GE' },
+  { s:'T4_Benzene_Deriv_China_A', t:'T3_Iohexol_API_Guerbet' },
+  { s:'T4_Iodine_Chile',          t:'T3_Iodixanol_API_Bracco' },
+  { s:'T4_Iodine_Japan',          t:'T3_Iohexol_API_GE' },
+  { s:'T4_Iodine_Japan',          t:'T3_Contrast_API_T' },
+  { s:'T4_Solvent_China_B',       t:'T3_Contrast_API_T' },
+  // T3 → T2
+  { s:'T3_Iohexol_API_GE',       t:'T2_GE_Healthcare_Shanghai' },
+  { s:'T3_Iohexol_API_Guerbet',  t:'T2_Guerbet_France' },
+  { s:'T3_Iodixanol_API_Bracco', t:'T2_Bracco_Italy' },
+  { s:'T3_Contrast_API_T',       t:'T2_Fresenius_Germany' },
+  // T2 → T1
+  { s:'T2_GE_Healthcare_Shanghai', t:'T1_NHS_Supply_Chain' },
+  { s:'T2_GE_Healthcare_Shanghai', t:'T1_Bayer_UK_Dist' },
+  { s:'T2_Guerbet_France',         t:'T1_NHS_Supply_Chain' },
+  { s:'T2_Guerbet_France',         t:'T1_GPO' },
+  { s:'T2_Bracco_Italy',           t:'T1_GPO' },
+  { s:'T2_Bracco_Italy',           t:'T1_Bayer_UK_Dist' },
+  { s:'T2_Fresenius_Germany',      t:'T1_NHS_Supply_Chain' },
+  { s:'T2_Fresenius_Germany',      t:'T1_GPO' },
+  // T1 → T0
+  { s:'T1_NHS_Supply_Chain', t:'T0_NHS_Trust_A' },
+  { s:'T1_NHS_Supply_Chain', t:'T0_NHS_Trust_B' },
+  { s:'T1_NHS_Supply_Chain', t:'T0_NHS_Trust_C' },
+  { s:'T1_NHS_Supply_Chain', t:'T0_NHS_Trust_D' },
+  { s:'T1_Bayer_UK_Dist',   t:'T0_NHS_Trust_B' },
+  { s:'T1_Bayer_UK_Dist',   t:'T0_NHS_Trust_C' },
+  { s:'T1_GPO',             t:'T0_MOPH_Hospital_A' },
+  { s:'T1_GPO',             t:'T0_MOPH_Hospital_B' },
+];
+
+const TIER_COLORS = ['#00d8c6','#1890d8','#5068c8','#9048b0','#c83070'];
+
+// ── DEMO RESULT DATA ─────────────────────────────────────────────────────────
+
+const FACTOR_INFO = {
+  'MT-01': { name:'API Sourcing Concentration',  desc:'High dependence on a small number of API suppliers for critical pharmaceuticals, creating single-point-of-failure risk in the upstream supply tier.', tags:['MULTI-TIER','T3–T4 EVIDENCE','ANCHOR: T3'] },
+  'MT-02': { name:'Single-Source Excipient Risk', desc:'Excipient sourced from a single qualified supplier, with no approved alternative. Regulatory re-qualification lead time >18 months.', tags:['MULTI-TIER','T3 EVIDENCE','ANCHOR: T2'] },
+  'MT-03': { name:'Cold-Chain Chokepoint Risk',   desc:'Single cold-chain distribution node for temperature-sensitive contrast media. GE Healthcare Shanghai is the sole qualified cold-chain manufacturer for iohexol supply to NHS.', tags:['MULTI-TIER','T2–T4 EVIDENCE','ANCHOR: T2'] },
+  'MT-04': { name:'Generic Mfr Concentration',    desc:'Concentrated generic drug manufacturing capability at T2 tier, with 3 manufacturers controlling >80% of NHS supply volume.', tags:['MULTI-TIER','T2 EVIDENCE','ANCHOR: T2'] },
+  'MT-05': { name:'Regulatory Bottleneck Risk',   desc:'MHRA/FDA inspection backlogs creating approval delays for T2/T3 manufacturing sites. Cascades to downstream availability gaps.', tags:['MULTI-TIER','T2–T3 EVIDENCE','ANCHOR: T2'] },
+  'MT-06': { name:'KSM Country Risk',             desc:'Key Starting Material sourced from geopolitically unstable region. Export controls or production disruptions propagate through full tier chain.', tags:['MULTI-TIER','T4 EVIDENCE','ANCHOR: T4'] },
+  'MT-07': { name:'Repackaging Criticality',      desc:'Critical dependency on T1-tier repackaging and secondary labelling for NHS-compliant product. Single site with limited contingency.', tags:['MULTI-TIER','T1 EVIDENCE','ANCHOR: T1'] },
+  'MT-08': { name:'Cross-Border Logistics Risk',  desc:'Brexit-induced customs complexity and cold-chain transit time constraints affecting EU→UK pharmaceutical flows.', tags:['MULTI-TIER','T1–T2 EVIDENCE','ANCHOR: T1'] },
+  'RF-01': { name:'Lead Time Variability',        desc:'High variability in supplier lead times creates forecasting uncertainty and inventory buffers inadequate for demand surges.', tags:['STANDARD','T1–T2 EVIDENCE'] },
+  'RF-02': { name:'Supplier Concentration',       desc:'NHS procurement concentrated across few suppliers, increasing market power asymmetry and vulnerability to unilateral price/availability changes.', tags:['STANDARD','T1–T2 EVIDENCE'] },
+  'RF-03': { name:'Demand Surge Risk',            desc:'Unexpected demand surges (epidemic, new treatment guideline) outpacing supply network capacity.', tags:['STANDARD','T0–T1 EVIDENCE'] },
+  'RF-04': { name:'Quality Failure Risk',         desc:'Manufacturer quality control failure triggering recall. Probability weighted by inspection history.', tags:['STANDARD','T2–T3 EVIDENCE'] },
+  'RF-05': { name:'Geopolitical Disruption',      desc:'State-level geopolitical events disrupting manufacturing or export. Particularly China/India concentration risk.', tags:['STANDARD','T3–T4 EVIDENCE'] },
+};
+
+// Pre-baked demo results for MT-03 × T2_GE_Healthcare_Shanghai across all variants
+const DEMO = {
+  V0: { label:'M',  name:'MEDIUM',    crisp:0.541, priority:'P2-MONITOR', priority_cls:'P2',
+    bpa:{ VL:{bel:0.05,pl:0.12}, L:{bel:0.12,pl:0.24}, M:{bel:0.41,pl:0.62}, H:{bel:0.22,pl:0.38}, VH:{bel:0.08,pl:0.17} },
+    k:0.082, bpw:0.171,
+    trace:[
+      {tp:'LA',label:'M',crisp:0.44,facts:2,chunks:10},
+      {tp:'IA',label:'M',crisp:0.52,facts:3,chunks:10},
+      {tp:'VA',label:'M',crisp:0.55,facts:2,chunks: 8},
+      {tp:'ME',label:'L',crisp:0.38,facts:2,chunks: 9},
+      {tp:'RP',label:'M',crisp:0.50,facts:2,chunks:10},
+    ],
+    kpi:{ H1:{v:'baseline',d:'p'}, H2:{v:'baseline',d:'p'}, H3:{v:'n/a',d:'p'}, H4:{v:'baseline',d:'p'}, H5:{v:'n/a',d:'p'} },
+  },
+  V1: { label:'H',  name:'HIGH',      crisp:0.682, priority:'P1-URGENT', priority_cls:'P1',
+    bpa:{ VL:{bel:0.03,pl:0.07}, L:{bel:0.06,pl:0.14}, M:{bel:0.14,pl:0.29}, H:{bel:0.52,pl:0.74}, VH:{bel:0.14,pl:0.31} },
+    k:0.098, bpw:0.209,
+    trace:[
+      {tp:'LA',label:'M',crisp:0.50,facts:3,chunks:10},
+      {tp:'IA',label:'H',crisp:0.68,facts:4,chunks:10},
+      {tp:'VA',label:'H',crisp:0.70,facts:2,chunks: 8},
+      {tp:'ME',label:'M',crisp:0.48,facts:3,chunks: 9},
+      {tp:'RP',label:'H',crisp:0.67,facts:2,chunks:10},
+    ],
+    kpi:{ H1:{v:'+23pp',d:'s'}, H2:{v:'baseline',d:'p'}, H3:{v:'n/a',d:'p'}, H4:{v:'+0.18',d:'p'}, H5:{v:'n/a',d:'p'} },
+  },
+  V2: { label:'H',  name:'HIGH',      crisp:0.698, priority:'P1-URGENT', priority_cls:'P1',
+    bpa:{ VL:{bel:0.03,pl:0.08}, L:{bel:0.07,pl:0.15}, M:{bel:0.16,pl:0.31}, H:{bel:0.44,pl:0.68}, VH:{bel:0.19,pl:0.38} },
+    k:0.112, bpw:0.218,
+    trace:[
+      {tp:'LA',label:'M', crisp:0.46,facts:3,chunks:10},
+      {tp:'IA',label:'H', crisp:0.66,facts:3,chunks:10},
+      {tp:'VA',label:'H', crisp:0.71,facts:2,chunks: 8},
+      {tp:'ME',label:'M', crisp:0.49,facts:3,chunks: 9},
+      {tp:'CI',label:'H', crisp:0.72,facts:2,chunks: 8,depth:3,edges:7},
+      {tp:'RP',label:'H', crisp:0.65,facts:2,chunks:10},
+    ],
+    kpi:{ H1:{v:'baseline',d:'p'}, H2:{v:'-31%',d:'s'}, H3:{v:'β=0.41',d:'s'}, H4:{v:'+0.20',d:'s'}, H5:{v:'p=0.038',d:'s'} },
+  },
+  V3: { label:'H',  name:'HIGH',      crisp:0.731, priority:'P1-URGENT', priority_cls:'P1',
+    bpa:{ VL:{bel:0.02,pl:0.05}, L:{bel:0.04,pl:0.09}, M:{bel:0.09,pl:0.19}, H:{bel:0.48,pl:0.72}, VH:{bel:0.22,pl:0.41} },
+    k:0.121, bpw:0.243,
+    trace:[
+      {tp:'LA',label:'M', crisp:0.48,facts:3,chunks:10},
+      {tp:'IA',label:'H', crisp:0.70,facts:4,chunks:10},
+      {tp:'VA',label:'H', crisp:0.72,facts:2,chunks: 8},
+      {tp:'ME',label:'M', crisp:0.51,facts:3,chunks: 9},
+      {tp:'CI',label:'H', crisp:0.74,facts:2,chunks: 8,depth:3,edges:7},
+      {tp:'RP',label:'H', crisp:0.69,facts:2,chunks:10},
+    ],
+    kpi:{ H1:{v:'+23pp',d:'s'}, H2:{v:'-31%',d:'s'}, H3:{v:'β=0.41',d:'s'}, H4:{v:'+0.22',d:'s'}, H5:{v:'p=0.038',d:'s'} },
+  },
+};
+
+const VC_ALL = { V0:0.541, V1:0.682, V2:0.698, V3:0.731 };
+const VC_LABELS = { V0:'M  0.541', V1:'H  0.682', V2:'H  0.698', V3:'H  0.731' };
+const VC_COLORS = { V0:'var(--risk-m)', V1:'var(--risk-h)', V2:'var(--risk-h)', V3:'var(--risk-h)' };
+
+// ── STATE ────────────────────────────────────────────────────────────────────
+
+let currentVariant = 'V3';
+let currentAnchor  = 'T2_GE_Healthcare_Shanghai';
+let apiMode        = false;
+let apiBase        = 'http://localhost:5000';
+let nodeMap        = {};
+
+// ── GRAPH RENDER ─────────────────────────────────────────────────────────────
+
+function renderGraph(activeAnchor) {
+  const svg = document.getElementById('graph-svg');
+  const W = svg.clientWidth || 800;
+  const H = svg.clientHeight || 380;
+  svg.innerHTML = `
+    <defs>
+      <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+        <polygon points="0 0,7 3.5,0 7" fill="rgba(30,74,120,0.55)"/>
+      </marker>
+      <marker id="arrow-active" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+        <polygon points="0 0,7 3.5,0 7" fill="rgba(0,216,198,0.7)"/>
+      </marker>
+      <filter id="glow"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="glow2"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>`;
+
+  // build coord lookup
+  nodeMap = {};
+  NODES.forEach(n => {
+    nodeMap[n.id] = { x: n.nx * W, y: n.ny * H, ...n };
+  });
+
+  // Tier column labels
+  const tierLabels = [
+    { x: 0.08, label: 'T4  KSM' },
+    { x: 0.26, label: 'T3  API Supplier' },
+    { x: 0.46, label: 'T2  Manufacturer' },
+    { x: 0.68, label: 'T1  Wholesaler' },
+    { x: 0.88, label: 'T0  Hospital' },
+  ];
+  tierLabels.forEach(t => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg','text');
+    el.setAttribute('x', t.x * W);
+    el.setAttribute('y', 12);
+    el.setAttribute('class','g-tier-label');
+    el.setAttribute('fill','rgba(46,74,104,0.9)');
+    el.setAttribute('font-family',"'Rajdhani',sans-serif");
+    el.setAttribute('font-size','9');
+    el.setAttribute('font-weight','700');
+    el.setAttribute('letter-spacing','2');
+    el.setAttribute('text-anchor','middle');
+    el.textContent = t.label;
+    svg.appendChild(el);
+
+    // vertical dashed guide
+    if (t.x > 0.08 && t.x < 0.88) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1', t.x * W - W * 0.10);
+      line.setAttribute('y1', 0);
+      line.setAttribute('x2', t.x * W - W * 0.10);
+      line.setAttribute('y2', H);
+      line.setAttribute('stroke','rgba(22,42,66,0.5)');
+      line.setAttribute('stroke-dasharray','4,6');
+      line.setAttribute('stroke-width','1');
+      svg.appendChild(line);
+    }
+  });
+
+  // Determine active path nodes (upstream of anchor via BFS on reversed EDGES)
+  const activePaths = getUpstreamPath(activeAnchor);
+  const activeNodeSet = new Set(activePaths.nodes);
+  const activeEdgeSet = new Set(activePaths.edges);
+
+  // Draw edges
+  EDGES.forEach(e => {
+    const s = nodeMap[e.s], t = nodeMap[e.t];
+    if (!s || !t) return;
+    const key = `${e.s}→${e.t}`;
+    const isActive = activeEdgeSet.has(key);
+
+    const dx = t.x - s.x, dy = t.y - s.y;
+    const cx1 = s.x + dx * 0.42, cy1 = s.y;
+    const cx2 = s.x + dx * 0.58, cy2 = t.y;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d', `M${s.x},${s.y} C${cx1},${cy1} ${cx2},${cy2} ${t.x},${t.y}`);
+    path.setAttribute('fill','none');
+    if (isActive) {
+      path.setAttribute('stroke','rgba(0,216,198,0.55)');
+      path.setAttribute('stroke-width','1.8');
+      path.setAttribute('stroke-dasharray','6,3');
+      path.setAttribute('marker-end','url(#arrow-active)');
+      path.style.animation = `edgedash 1.8s linear infinite`;
+    } else {
+      path.setAttribute('stroke','rgba(22,42,66,0.7)');
+      path.setAttribute('stroke-width','1');
+      path.setAttribute('marker-end','url(#arrow)');
+    }
+    svg.appendChild(path);
+  });
+
+  // CSS for edge animation
+  if (!document.getElementById('edge-style')) {
+    const st = document.createElement('style');
+    st.id = 'edge-style';
+    st.textContent = `@keyframes edgedash{to{stroke-dashoffset:-18}}`;
+    document.head.appendChild(st);
+  }
+
+  // Draw nodes
+  NODES.forEach(n => {
+    const nm = nodeMap[n.id];
+    const isAnchor  = n.id === activeAnchor;
+    const isActive  = activeNodeSet.has(n.id);
+    const color     = TIER_COLORS[n.tier];
+    const r = isAnchor ? 9 : isActive ? 7 : 5.5;
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.setAttribute('class','graph-node');
+    g.style.cursor = 'pointer';
+
+    // Glow ring for anchor
+    if (isAnchor) {
+      const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      ring.setAttribute('cx', nm.x); ring.setAttribute('cy', nm.y); ring.setAttribute('r', 15);
+      ring.setAttribute('fill','none'); ring.setAttribute('stroke', color);
+      ring.setAttribute('stroke-width','1'); ring.setAttribute('opacity','0.35');
+      ring.style.animation = 'nodeRing 2s ease-in-out infinite';
+      g.appendChild(ring);
+    }
+
+    if (isAnchor || isActive) {
+      const glow = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      glow.setAttribute('cx', nm.x); glow.setAttribute('cy', nm.y); glow.setAttribute('r', r + 4);
+      glow.setAttribute('fill', color); glow.setAttribute('opacity', isAnchor ? '0.25' : '0.12');
+      g.appendChild(glow);
+    }
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx', nm.x); circle.setAttribute('cy', nm.y); circle.setAttribute('r', r);
+    circle.setAttribute('fill', isAnchor ? color : isActive ? color : '#0b1625');
+    circle.setAttribute('stroke', color);
+    circle.setAttribute('stroke-width', isAnchor ? 2 : isActive ? 1.5 : 1);
+    circle.setAttribute('opacity', isAnchor ? 1 : isActive ? 0.9 : 0.55);
+    if (isAnchor) circle.setAttribute('filter','url(#glow2)');
+    else if (isActive) circle.setAttribute('filter','url(#glow)');
+    g.appendChild(circle);
+
+    // Label
+    const labelLines = n.label.split('\n');
+    const ly = nm.y + r + 10;
+    labelLines.forEach((ln, i) => {
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.setAttribute('x', nm.x); txt.setAttribute('y', ly + i * 11);
+      txt.setAttribute('text-anchor','middle');
+      txt.setAttribute('font-family',"'Share Tech Mono',monospace");
+      txt.setAttribute('font-size', isAnchor ? '9' : '8');
+      txt.setAttribute('fill', isAnchor ? color : isActive ? '#587ea8' : '#2e4a68');
+      txt.textContent = ln;
+      g.appendChild(txt);
+    });
+
+    // Tooltip interaction
+    g.addEventListener('mouseenter', ev => showTooltip(ev, n));
+    g.addEventListener('mousemove',  ev => moveTooltip(ev));
+    g.addEventListener('mouseleave',     () => hideTooltip());
+    g.addEventListener('click',      ()  => {
+      document.getElementById('sel-anchor').value = n.id;
+      onAnchorChange();
+    });
+
+    svg.appendChild(g);
+  });
+
+  // Ring animation style
+  if (!document.getElementById('ring-style')) {
+    const st = document.createElement('style');
+    st.id = 'ring-style';
+    st.textContent = `@keyframes nodeRing{0%,100%{r:14;opacity:0.35}50%{r:18;opacity:0.12}}`;
+    document.head.appendChild(st);
+  }
+}
+
+function getUpstreamPath(anchorId) {
+  // BFS backwards from anchor to find upstream nodes and edges
+  const queue = [anchorId];
+  const visitedNodes = new Set([anchorId]);
+  const visitedEdges = new Set();
+  while (queue.length) {
+    const cur = queue.shift();
+    EDGES.forEach(e => {
+      if (e.t === cur && !visitedNodes.has(e.s)) {
+        visitedNodes.add(e.s);
+        visitedEdges.add(`${e.s}→${e.t}`);
+        queue.push(e.s);
+      } else if (e.t === cur) {
+        visitedEdges.add(`${e.s}→${e.t}`);
+      }
+    });
+  }
+  return { nodes: visitedNodes, edges: visitedEdges };
+}
+
+// ── TOOLTIP ──────────────────────────────────────────────────────────────────
+
+const TIER_NAMES = ['Hospital/Trust','Wholesaler/Distributor','Manufacturer','API Supplier','Key Starting Material'];
+
+function showTooltip(ev, node) {
+  const tt = document.getElementById('node-tooltip');
+  document.getElementById('tt-id').textContent   = node.id.replace(/_/g,' ');
+  document.getElementById('tt-tier').textContent = `Tier ${node.tier} · ${TIER_NAMES[node.tier]} · ${node.region}`;
+  document.getElementById('tt-attrs').textContent = '';
+  tt.style.display = 'block';
+  moveTooltip(ev);
+}
+
+function moveTooltip(ev) {
+  const tt = document.getElementById('node-tooltip');
+  const wrap = document.querySelector('.graph-wrap');
+  const rect  = wrap.getBoundingClientRect();
+  let x = ev.clientX - rect.left + 12;
+  let y = ev.clientY - rect.top  + 12;
+  if (x + 210 > rect.width)  x -= 220;
+  if (y + 80  > rect.height) y -= 90;
+  tt.style.left = x + 'px';
+  tt.style.top  = y + 'px';
+}
+
+function hideTooltip() { document.getElementById('node-tooltip').style.display = 'none'; }
+
+// ── VARIANT SELECTION ────────────────────────────────────────────────────────
+
+function selectVariant(v) {
+  currentVariant = v;
+  document.querySelectorAll('.variant-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.v === v);
+  });
+}
+
+// ── FACTOR / ANCHOR CHANGE ────────────────────────────────────────────────────
+
+function onFactorChange() {
+  const fid  = document.getElementById('sel-factor').value;
+  const info = FACTOR_INFO[fid] || {};
+  document.getElementById('fc-name').textContent = info.name || fid;
+  document.getElementById('fc-desc').textContent = info.desc || '';
+  const tags = document.querySelector('.factor-tags');
+  tags.innerHTML = (info.tags || []).map(t =>
+    `<span class="tag${t.startsWith('MULTI') ? ' mt' : ''}">${t}</span>`
+  ).join('');
+}
+
+function onAnchorChange() {
+  currentAnchor = document.getElementById('sel-anchor').value;
+  renderGraph(currentAnchor);
+}
+
+// ── PIPELINE RUN ─────────────────────────────────────────────────────────────
+
+async function runPipeline() {
+  const btn = document.getElementById('run-btn');
+  const lbl = document.getElementById('run-label');
+  const ico = document.getElementById('run-icon');
+  btn.classList.add('running');
+  ico.innerHTML = `<span class="loader-dots"><span></span><span></span><span></span></span>`;
+  lbl.textContent = 'ANALYSING';
+
+  if (apiMode) {
+    await runLive();
+  } else {
+    await runDemo();
+  }
+
+  btn.classList.remove('running');
+  ico.textContent = '▶';
+  lbl.textContent = 'RUN PIPELINE';
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function runDemo() {
+  await sleep(900 + Math.random() * 600);
+  const result = DEMO[currentVariant];
+  if (!result) return;
+  displayResult(result);
+  displayVariantCompare();
+}
+
+async function runLive() {
+  const factorId = document.getElementById('sel-factor').value;
+  const anchor   = document.getElementById('sel-anchor').value;
+  const subCtx   = document.getElementById('sel-ctx').value;
+  try {
+    const resp = await fetch(`${apiBase}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify({ factor_id: factorId, anchor_node: anchor, variant: currentVariant, sub_context: subCtx }),
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const data = await resp.json();
+    displayApiResult(data);
+  } catch (err) {
+    console.error('API error:', err);
+    document.getElementById('status-text').textContent = 'API ERROR — DEMO MODE';
+    await runDemo();
+  }
+}
+
+// ── DISPLAY RESULT (demo) ─────────────────────────────────────────────────────
+
+function displayResult(r) {
+  // Risk headline
+  const lbl = document.getElementById('rl-label');
+  lbl.textContent = r.label;
+  lbl.className = `risk-label-ltr ${r.label}`;
+  document.getElementById('rl-name').textContent = r.name;
+  document.getElementById('rl-crisp').textContent = r.crisp.toFixed(3);
+  const pri = document.getElementById('rl-priority');
+  pri.textContent  = r.priority;
+  pri.className    = `risk-priority ${r.priority_cls}`;
+
+  // BPA bars
+  ['VL','L','M','H','VH'].forEach(lk => {
+    const bp = r.bpa[lk];
+    document.getElementById(`bpa-bel-${lk}`).style.width = (bp.bel * 100) + '%';
+    document.getElementById(`bpa-pl-${lk}`).style.width  = (bp.pl  * 100) + '%';
+    document.getElementById(`bpa-val-${lk}`).textContent = `${(bp.bel*100).toFixed(0)}–${(bp.pl*100).toFixed(0)}`;
+  });
+
+  // DS metrics
+  document.getElementById('ds-k').textContent   = r.k.toFixed(3);
+  document.getElementById('ds-bpw').textContent = r.bpw.toFixed(3);
+
+  // Cascade depth
+  const ciSkill = r.trace.find(t => t.tp === 'CI');
+  const depth   = ciSkill ? ciSkill.depth : 0;
+  const edges   = ciSkill ? ciSkill.edges : 0;
+  for (let i = 1; i <= 4; i++) {
+    document.getElementById(`dep-${i}`).classList.toggle('on', i <= depth);
+  }
+  document.getElementById('dep-edges').textContent = ciSkill ? `${edges} edges fired` : 'CI skill not active';
+
+  // Skill trace
+  renderTrace(r.trace);
+
+  // KPI
+  renderKpi(r.kpi);
+}
+
+function renderTrace(trace) {
+  const body = document.getElementById('trace-body');
+  body.innerHTML = '';
+
+  const SKILL_NAMES = { LA:'Likelihood Assessment', IA:'Impact Assessment', VA:'Vulnerability Assessment', ME:'Mitigation Effectiveness', CI:'Cascade Impact', RP:'Risk Prioritisation' };
+  const RISK_CRISP_COLOR = v => v >= 0.75 ? 'var(--risk-vh)' : v >= 0.60 ? 'var(--risk-h)' : v >= 0.45 ? 'var(--risk-m)' : v >= 0.30 ? 'var(--risk-l)' : 'var(--risk-vl)';
+
+  trace.forEach((sk, i) => {
+    const row = document.createElement('div');
+    row.className = 'trace-row';
+    row.style.transitionDelay = `${i * 90}ms`;
+
+    let detailStr;
+    if (sk.tp === 'CI') {
+      detailStr = `depth=${sk.depth} · ${sk.edges} edges fired · Eq.4–5`;
+    } else {
+      detailStr = `${sk.facts} facts · ${sk.chunks} chunks`;
+    }
+
+    const barWidth = Math.round(sk.crisp * 100);
+    const barColor = RISK_CRISP_COLOR(sk.crisp);
+    const lblCls   = `risk-label-ltr ${sk.label}`;
+
+    row.innerHTML = `
+      <div class="sk-badge sk-${sk.tp}">${sk.tp}</div>
+      <div style="font-size:10px;color:var(--text-muted)">${i+1}</div>
+      <div style="font-size:10px;color:var(--text-secondary);overflow:hidden;white-space:nowrap;text-overflow:ellipsis" title="${SKILL_NAMES[sk.tp]}">${SKILL_NAMES[sk.tp]}</div>
+      <div class="trace-detail">${detailStr}</div>
+      <div class="trace-mini-bar"><div class="trace-mini-fill" style="width:0%;background:${barColor}" data-w="${barWidth}"></div></div>
+      <div class="trace-score" style="color:${barColor}">${sk.label}  ${sk.crisp.toFixed(3)}</div>
+    `;
+    body.appendChild(row);
+
+    // Staggered reveal
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        row.classList.add('in');
+        // Animate bar
+        const fill = row.querySelector('.trace-mini-fill');
+        setTimeout(() => { fill.style.width = barWidth + '%'; }, 100);
+      }, i * 90);
+    });
+  });
+}
+
+function renderKpi(kpi) {
+  const DESCS = { H1:'G-RAG Recall@10 T≥2', H2:'CI Skill Δ-reduction', H3:'Super-additivity V3', H4:'Skill Trace non-inf', H5:'TOST TH≈UK' };
+  ['H1','H2','H3','H4','H5'].forEach((h, i) => {
+    const k = kpi[h] || { v:'—', d:'p' };
+    const idx = i + 1;
+    document.getElementById(`kpi-v${idx}`).textContent = k.v;
+    const dec = document.getElementById(`kpi-d${idx}`);
+    dec.textContent = k.d === 's' ? 'SUPPORTED' : k.d === 'r' ? 'REJECTED' : 'PENDING';
+    dec.className   = `kpi-dec ${k.d === 's' ? 's' : k.d === 'r' ? 'r' : 'p'}`;
+  });
+}
+
+function displayVariantCompare() {
+  ['V0','V1','V2','V3'].forEach(v => {
+    const cr = VC_ALL[v];
+    const lv = v.toLowerCase();
+    document.getElementById(`vc-${lv}`).textContent = VC_LABELS[v];
+    const fill = document.getElementById(`vcb-${lv}`);
+    fill.style.background = VC_COLORS[v];
+    setTimeout(() => { fill.style.width = (cr * 100) + '%'; }, 200);
+  });
+}
+
+function displayApiResult(data) {
+  // Map live API response to display format
+  const bpa = {};
+  ['VL','L','M','H','VH'].forEach(lk => {
+    const bp = data.belief_plaus?.[lk] || { bel: 0, pl: 0 };
+    bpa[lk] = { bel: bp.bel, pl: bp.pl };
+  });
+  const labelName = { VL:'VERY LOW', L:'LOW', M:'MEDIUM', H:'HIGH', VH:'VERY HIGH' };
+  const priorityMap = lbl => lbl === 'H' || lbl === 'VH' ? 'P1' : lbl === 'M' ? 'P2' : 'P3';
+  const r = {
+    label: data.final_label,
+    name:  labelName[data.final_label] || data.final_label,
+    crisp: data.final_crisp,
+    priority: data.risk_priority || `${priorityMap(data.final_label)}-LIVE`,
+    priority_cls: priorityMap(data.final_label),
+    bpa,
+    k:   parseFloat(data.skill_trace?.conflict_k ?? 0),
+    bpw: data.interval_width ?? 0,
+    trace: (data.skill_trace?.skills || []).map(s => ({
+      tp:     s.skill_type,
+      label:  s.inference_result?.label   ?? '?',
+      crisp:  s.inference_result?.defuzzified ?? 0,
+      facts:  s.n_facts_extracted ?? 0,
+      chunks: s.n_chunks_retrieved ?? 0,
+      depth:  s.inference_result?.propagation_depth,
+      edges:  s.inference_result?.n_edges_fired,
+    })),
+    kpi: { H1:{v:'live',d:'p'}, H2:{v:'live',d:'p'}, H3:{v:'live',d:'p'}, H4:{v:'live',d:'p'}, H5:{v:'live',d:'p'} },
+  };
+  displayResult(r);
+}
+
+// ── API MODE TOGGLE ───────────────────────────────────────────────────────────
+
+async function toggleApiMode() {
+  if (apiMode) {
+    apiMode = false;
+    document.getElementById('api-toggle').classList.remove('connected');
+    document.getElementById('api-toggle').textContent = '⚡ CONNECT API';
+    document.getElementById('status-text').textContent = 'DEMO MODE';
+    return;
+  }
+  // Try to connect
+  try {
+    const resp = await fetch(`${apiBase}/api/factors`, { signal: AbortSignal.timeout(2000) });
+    if (resp.ok) {
+      apiMode = true;
+      document.getElementById('api-toggle').classList.add('connected');
+      document.getElementById('api-toggle').textContent = '✓ CONNECTED';
+      document.getElementById('status-text').textContent = 'LIVE · localhost:5000';
+      populateFactorsFromApi(await resp.json());
+    }
+  } catch {
+    alert('Cannot connect to API at localhost:5000.\nStart the Flask server with:\n  cd frontend && python app.py');
+  }
+}
+
+function populateFactorsFromApi(factors) {
+  const sel = document.getElementById('sel-factor');
+  sel.innerHTML = '';
+  const mt = document.createElement('optgroup'); mt.label = 'Multi-Tier Factors';
+  const std = document.createElement('optgroup'); std.label = 'Standard Factors';
+  factors.forEach(f => {
+    const opt = document.createElement('option');
+    opt.value = f.factor_id;
+    opt.textContent = `${f.factor_id} · ${f.name}`;
+    (f.is_multitier ? mt : std).appendChild(opt);
+  });
+  sel.appendChild(mt);
+  sel.appendChild(std);
+  onFactorChange();
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+
+window.addEventListener('DOMContentLoaded', () => {
+  renderGraph(currentAnchor);
+  onFactorChange();
+
+  // Re-render graph on resize
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => renderGraph(currentAnchor), 120);
+  });
+});
+</script>
+</body>
+</html>
